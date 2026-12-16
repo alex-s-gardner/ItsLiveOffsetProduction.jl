@@ -63,13 +63,16 @@ end
 """
     CorrelatorFilter
 
-The filter `runAutorift` applies to the cropped pair (`testautoRIFT.py:293-308,533-540`): a reduction over
-the pair's scenes, most stringent first. An `L[EO]07_` scene acquired on or after 2003-05-31, after the
-Scan Line Corrector failed, makes it `WALLIS_FILL`; an `LT0[45]_` scene makes it `NO_FILTER`, the
-reference's commented-out `fft` branch, because those scenes reach the correlator carrying their native
-filter; a Sentinel-2 pair is `WALLIS`; anything else is `HIGHPASS`. The width is 5 for every optical sensor.
-Sentinel-2 is Wallis-filtered, where the Python production high-passes it: the Wallis filter keeps more points
-at a lower stable-surface error.
+The filter the correlator applies to the cropped pair. Radar (Sentinel-1, NISAR) is high-passed
+(`HIGHPASS`); every optical pair is Wallis-filtered, in one of three ways chosen over the pair's scenes, most
+stringent first. An `L[EO]07_` scene acquired on or after 2003-05-31, after the Scan Line Corrector failed,
+makes it `WALLIS_FILL`; any other Landsat 7 scene, or an `LT0[45]_` one, makes it `NO_FILTER`, because those
+pairs reach the correlator already Wallis-filtered as they are read ([`native_filter`](@ref)); anything else
+is `WALLIS`. The width is 5 for every optical sensor.
+
+The Python production high-passes Sentinel-2, Landsat 8/9, ASTER and Landsat 7 before the failure, and on top
+of the read-time Wallis fill for that Landsat 7. The Wallis filter keeps more points on Landsat 8/9 at the same
+stable-surface error and changes ASTER and that Landsat 7 by a few percent either way.
 """
 @enum CorrelatorFilter HIGHPASS WALLIS WALLIS_FILL NO_FILTER
 
@@ -80,20 +83,22 @@ filter_width(c::Job) = startswith(c.platform, "S1") ? 21 : FILTER_WIDTH
 const WALLIS_STD_CUTOFF = 0.25
 
 function correlator_filter(c::Job)
+    (startswith(c.platform, "S1") || startswith(c.platform, "NISAR")) && return HIGHPASS
     methods = (_scene_method(c.reference.name), _scene_method(c.secondary.name))
     :wallis_fill in methods && return WALLIS_FILL
-    :fft in methods && return NO_FILTER
-    c.platform == "S2" && return WALLIS
-    return HIGHPASS
+    :native in methods && return NO_FILTER
+    return WALLIS
 end
 
+# `:wallis_fill` for a Landsat 7 scene after the Scan Line Corrector failed, `:native` for one the read
+# already Wallis-filters (an earlier Landsat 7, a Landsat 4/5), `:wallis` for any other optical scene.
 function _scene_method(name::AbstractString)
     if occursin(r"^L[EO]07_", name)
         acquired = parse_yyyymmdd(split(name, '_')[4])
-        return acquired >= Date(2003, 5, 31) ? :wallis_fill : :hps
+        return acquired >= Date(2003, 5, 31) ? :wallis_fill : :native
     end
-    occursin(r"^LT0[45]_", name) && return :fft
-    return :hps
+    occursin(r"^LT0[45]_", name) && return :native
+    return :wallis
 end
 
 """

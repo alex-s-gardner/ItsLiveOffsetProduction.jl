@@ -35,7 +35,19 @@ end
     s2 = "S2A_MSIL1C_20200626T204021_N0209_R014_T07VEG_20200626T235742"
     @test correlator_filter(job("S2", s2, s2)) === WALLIS
     l8 = "LC08_L1TP_009011_20200703_20200913_02_T1"
-    @test correlator_filter(job("L8", l8, l8)) === HIGHPASS
+    l9 = "LC09_L1TP_009011_20220706_20230408_02_T1"
+    @test correlator_filter(job("L8", l8, l8)) === WALLIS
+    @test correlator_filter(job("L9", l9, l8)) === WALLIS
+    # Landsat 7 before the Scan Line Corrector failed, alone or against Landsat 8, is Wallis-filtered as it is
+    # read and so reaches the correlator filtered.
+    pre = "LE07_L1TP_009011_20010703_20200917_02_T1"
+    @test correlator_filter(job("L8", l8, pre)) === NO_FILTER
+    @test correlator_filter(job("L7", pre, "LE07_L1TP_009011_20010719_20200917_02_T1")) === NO_FILTER
+    a = "AST_L1T_00407292018202515_20250828145835"
+    @test correlator_filter(job("AST", a, a)) === WALLIS
+    # Radar is high-passed.
+    s1 = "S1A_IW_SLC__1SDV_20200102T024533_20200102T024600_030614_0381E1_6A72"
+    @test correlator_filter(job("S1-SLC", s1, s1)) === HIGHPASS
     @test correlator_filter(job("L7", l8, "LE07_L1TP_061018_20120428_20200909_02_T1")) === WALLIS_FILL
     @test correlator_filter(job("L5", "LT05_L1TP_060018_19851028_20200918_02_T1", l8)) === NO_FILTER
 end
