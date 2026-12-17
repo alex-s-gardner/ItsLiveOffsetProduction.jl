@@ -1,7 +1,7 @@
 # The correlator's per-sensor settings: the displacement filter and the image filter.
 
 using AutoriftItsLiveProduction: dispfilt, DISPFILT_STRICT, DISPFILT_OPTICAL, SPARSE_DISPFILT, correlator_filter, Job,
-                                 SceneSource, WALLIS, HIGHPASS, WALLIS_FILL, NO_FILTER
+                                 SceneSource, WALLIS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
 using AutoriftItsLiveProduction.AutoRIFT: GardnerFilter
 import AutoriftItsLiveProduction
 
@@ -45,10 +45,28 @@ end
     @test correlator_filter(job("L7", pre, "LE07_L1TP_009011_20010719_20200917_02_T1")) === NO_FILTER
     a = "AST_L1T_00407292018202515_20250828145835"
     @test correlator_filter(job("AST", a, a)) === WALLIS
+    # Each optical pair is Wallis-filtered once: a pair whose scenes are filtered as they are read is not
+    # Wallis-filtered again in the correlator, and a pair read unfiltered is.
+    scenes = ("LT05_L1TP_060018_19851028_20200918_02_T1", "LE07_L1TP_009011_20010703_20200917_02_T1",
+              "LE07_L1TP_061018_20120428_20200909_02_T1", l8, l9, s2, a)
+    old_landsat(n) = occursin(r"^L[TE]0[457]_", n)
+    for r in scenes, q in scenes
+        startswith(r, "S2") == startswith(q, "S2") && startswith(r, "AST") == startswith(q, "AST") || continue
+        jb = job(startswith(r, "S2") ? "S2" : startswith(r, "AST") ? "AST" : "L" * r[4], r, q)
+        # The read-time filter has no rule for Landsat 9 against Landsat 4, 5 or 7, as in the reference.
+        if (r == l9 && old_landsat(q)) || (q == l9 && old_landsat(r))
+            @test_throws "dispatches on L4, L5, L7 and L8 only" AutoriftItsLiveProduction.native_filter(jb, l9)
+            continue
+        end
+        read_filtered = any(n -> AutoriftItsLiveProduction.native_filter(jb, n) !== :none, (r, q))
+        f = correlator_filter(jb)
+        @test read_filtered == (f in (NO_FILTER, HIGHPASS_FILLED))
+        @test f !== HIGHPASS
+    end
     # Radar is high-passed.
     s1 = "S1A_IW_SLC__1SDV_20200102T024533_20200102T024600_030614_0381E1_6A72"
     @test correlator_filter(job("S1-SLC", s1, s1)) === HIGHPASS
-    @test correlator_filter(job("L7", l8, "LE07_L1TP_061018_20120428_20200909_02_T1")) === WALLIS_FILL
+    @test correlator_filter(job("L7", l8, "LE07_L1TP_061018_20120428_20200909_02_T1")) === HIGHPASS_FILLED
     @test correlator_filter(job("L5", "LT05_L1TP_060018_19851028_20200918_02_T1", l8)) === NO_FILTER
 end
 
