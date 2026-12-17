@@ -114,7 +114,7 @@ dy_sign(::Setup) = DY_SIGN
 parameters the geometry implies with the platform's displacement filter ([`dispfilt`](@ref)), the grid
 chopped to a multiple of the coarsest level and declined where the no-data mask is set, and a blocked
 `autorift` over 512² read chunks. `filter_tile` is the side of `AutoRIFT.FilterTileCache`'s tiles, which keeps
-each filtered tile across the passes in a file under `scratch`; that cache holds a `Highpass` or `Wallis`
+each filtered tile across the passes in a file under `scratch`; that cache holds a `Highpass` or `WallisHighpass`
 result. `masked` makes the pixels reading zero invalid (`np.isclose(image, 0)`): a gap-filled Landsat 7 scene
 reads zero only outside the scene, where the read-time fill leaves its border.
 
