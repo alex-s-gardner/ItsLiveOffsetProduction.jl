@@ -97,7 +97,7 @@ version = "1.11.0"
 
 [[deps.AutoRIFT]]
 deps = ["CommonSolve", "Dates", "FFTW", "FFTW_jll", "LinearAlgebra", "Mmap", "PrecompileTools", "Random", "Scratch"]
-git-tree-sha1 = "e7a5aa442e9a4da11c43628c3d1fd8fb5c8335f3"
+git-tree-sha1 = "da85aabc2f4483a012cd4dcc61ab5e1489e269f4"
 repo-rev = "main"
 repo-url = "https://github.com/alex-s-gardner/AutoRIFT.jl"
 uuid = "52cb0ed0-aa80-430c-bd04-c52888a79add"

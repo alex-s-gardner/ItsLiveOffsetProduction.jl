@@ -1,7 +1,7 @@
 # The correlator's per-sensor settings: the displacement filter and the image filter.
 
 using AutoriftItsLiveProduction: dispfilt, DISPFILT_STRICT, DISPFILT_OPTICAL, SPARSE_DISPFILT, correlator_filter, Job,
-                                 SceneSource, WALLIS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
+                                 SceneSource, WALLIS_HIGHPASS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
 using AutoriftItsLiveProduction.AutoRIFT: GardnerFilter
 import AutoriftItsLiveProduction
 
@@ -33,27 +33,29 @@ end
 
 @testset "the image filter each pair is correlated with" begin
     s2 = "S2A_MSIL1C_20200626T204021_N0209_R014_T07VEG_20200626T235742"
-    @test correlator_filter(job("S2", s2, s2)) === WALLIS
+    @test correlator_filter(job("S2", s2, s2)) === WALLIS_HIGHPASS
     l8 = "LC08_L1TP_009011_20200703_20200913_02_T1"
     l9 = "LC09_L1TP_009011_20220706_20230408_02_T1"
-    @test correlator_filter(job("L8", l8, l8)) === WALLIS
-    @test correlator_filter(job("L9", l9, l8)) === WALLIS
-    # Landsat 7 before the Scan Line Corrector failed, alone or against Landsat 8, is Wallis-filtered as it is
-    # read and so reaches the correlator filtered.
+    @test correlator_filter(job("L8", l8, l8)) === WALLIS_HIGHPASS
+    @test correlator_filter(job("L9", l9, l8)) === WALLIS_HIGHPASS
+    # Landsat 7 before the Scan Line Corrector failed, alone or against Landsat 8, has no gaps: it is read
+    # unfiltered and correlated as Landsat 8 is.
     pre = "LE07_L1TP_009011_20010703_20200917_02_T1"
-    @test correlator_filter(job("L8", l8, pre)) === NO_FILTER
-    @test correlator_filter(job("L7", pre, "LE07_L1TP_009011_20010719_20200917_02_T1")) === NO_FILTER
+    @test correlator_filter(job("L8", l8, pre)) === WALLIS_HIGHPASS
+    @test correlator_filter(job("L7", pre, "LE07_L1TP_009011_20010719_20200917_02_T1")) === WALLIS_HIGHPASS
+    @test AutoriftItsLiveProduction.native_filter(job("L7", pre, pre), pre) === :none
     a = "AST_L1T_00407292018202515_20250828145835"
-    @test correlator_filter(job("AST", a, a)) === WALLIS
-    # Each optical pair is Wallis-filtered once: a pair whose scenes are filtered as they are read is not
-    # Wallis-filtered again in the correlator, and a pair read unfiltered is.
+    @test correlator_filter(job("AST", a, a)) === WALLIS_HIGHPASS
+    # Each optical pair is filtered once: a pair whose scenes are filtered as they are read gets no second
+    # Wallis-type filter in the correlator, and a pair read unfiltered gets one.
     scenes = ("LT05_L1TP_060018_19851028_20200918_02_T1", "LE07_L1TP_009011_20010703_20200917_02_T1",
               "LE07_L1TP_061018_20120428_20200909_02_T1", l8, l9, s2, a)
-    old_landsat(n) = occursin(r"^L[TE]0[457]_", n)
+    # Landsat 4, 5, or 7 after the Scan Line Corrector failed: the scenes a read-time filter applies to.
+    old_landsat(n) = occursin(r"^LT0[45]_", n) || AutoriftItsLiveProduction._slc_off(n)
     for r in scenes, q in scenes
         startswith(r, "S2") == startswith(q, "S2") && startswith(r, "AST") == startswith(q, "AST") || continue
         jb = job(startswith(r, "S2") ? "S2" : startswith(r, "AST") ? "AST" : "L" * r[4], r, q)
-        # The read-time filter has no rule for Landsat 9 against Landsat 4, 5 or 7, as in the reference.
+        # The read-time filter has no rule for Landsat 9 against such a scene, as in the reference.
         if (r == l9 && old_landsat(q)) || (q == l9 && old_landsat(r))
             @test_throws "dispatches on L4, L5, L7 and L8 only" AutoriftItsLiveProduction.native_filter(jb, l9)
             continue

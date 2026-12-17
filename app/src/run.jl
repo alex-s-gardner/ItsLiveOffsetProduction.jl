@@ -189,9 +189,9 @@ function _correlate(c::Job, s, img::Imagery, output::String, options::RunOptions
             # A `HIGHPASS_FILLED` pair's scenes were Wallis gap-filled as they were read; zero marks their border.
             _correlate_and_package(s, img, AutoRIFT.Highpass(filter_width(c)), options.filter_tile,
                                    f === HIGHPASS_FILLED, output, options, dir)
-        elseif f === WALLIS
-            _correlate_and_package(s, img, AutoRIFT.Wallis(filter_width(c), 0.0), options.filter_tile, false,
-                                   output, options, dir)
+        elseif f === WALLIS_HIGHPASS
+            _correlate_and_package(s, img, AutoRIFT.WallisHighpass(filter_width(c), 0.0), options.filter_tile,
+                                   false, output, options, dir)
         else
             _correlate_and_package(s, img, AutoRIFT.NoPreprocess(), nothing, false, output, options, dir)
         end

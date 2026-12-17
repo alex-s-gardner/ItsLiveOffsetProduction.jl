@@ -106,12 +106,13 @@ end
 """
     fft_native_filter(img, along, cross) -> Matrix{Float32}
 
-`process.py`'s `:fft` native filter of a whole scene: Wallis at width 5, then the `Destripe` band-reject
-oriented by the scan's `along`/`cross` angles, with the pixels reading zero kept at zero through both.
+The `:fft` native filter of a whole scene: the second-order high-pass `AutoRIFT.WallisHighpass` at width 5,
+then the `Destripe` band-reject oriented by the scan's `along`/`cross` angles, with the pixels reading zero
+kept at zero through both.
 """
 function fft_native_filter(img::Matrix{Float32}, along::Float64, cross::Float64)
     valid = img .!= 0
-    w, _ = AutoRIFT.preprocess(img, valid, AutoRIFT.Wallis(5, 0.0))
+    w, _ = AutoRIFT.preprocess(img, valid, AutoRIFT.WallisHighpass(5, 0.0))
     w[.!valid] .= 0.0f0
     d, _ = AutoRIFT.preprocess(w, valid, AutoRIFT.Destripe(; along_track = along, cross_track = cross))
     d[.!valid] .= 0.0f0
