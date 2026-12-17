@@ -64,17 +64,18 @@ end
     CorrelatorFilter
 
 The filter the correlator applies to the cropped pair. Radar (Sentinel-1, NISAR) is high-passed
-(`HIGHPASS`); every optical pair is Wallis-filtered, in one of three ways chosen over the pair's scenes, most
-stringent first. An `L[EO]07_` scene acquired on or after 2003-05-31, after the Scan Line Corrector failed,
-makes it `WALLIS_FILL`; any other Landsat 7 scene, or an `LT0[45]_` one, makes it `NO_FILTER`, because those
-pairs reach the correlator already Wallis-filtered as they are read ([`native_filter`](@ref)); anything else
-is `WALLIS`. The width is 5 for every optical sensor.
+(`HIGHPASS`). Every optical pair is Wallis-filtered once, at one of two stages chosen over the pair's scenes,
+most stringent first. An `L[EO]07_` scene acquired on or after 2003-05-31, after the Scan Line Corrector failed,
+makes it `HIGHPASS_FILLED`: the pair's scenes are Wallis-filtered with their gaps filled as they are read
+([`native_filter`](@ref)), and the correlator high-passes them, with the pixels reading zero invalid. Any other
+Landsat 7 scene, or an `LT0[45]_` one, makes it `NO_FILTER`, because those pairs reach the correlator already
+Wallis-filtered as they are read; anything else is `WALLIS`. The width is 5 for every optical sensor.
 
 The Python production high-passes Sentinel-2, Landsat 8/9, ASTER and Landsat 7 before the failure, and on top
 of the read-time Wallis fill for that Landsat 7. The Wallis filter keeps more points on Landsat 8/9 at the same
 stable-surface error and changes ASTER and that Landsat 7 by a few percent either way.
 """
-@enum CorrelatorFilter HIGHPASS WALLIS WALLIS_FILL NO_FILTER
+@enum CorrelatorFilter HIGHPASS WALLIS HIGHPASS_FILLED NO_FILTER
 
 const FILTER_WIDTH = 5
 
@@ -85,7 +86,7 @@ const WALLIS_STD_CUTOFF = 0.25
 function correlator_filter(c::Job)
     (startswith(c.platform, "S1") || startswith(c.platform, "NISAR")) && return HIGHPASS
     methods = (_scene_method(c.reference.name), _scene_method(c.secondary.name))
-    :wallis_fill in methods && return WALLIS_FILL
+    :wallis_fill in methods && return HIGHPASS_FILLED
     :native in methods && return NO_FILTER
     return WALLIS
 end

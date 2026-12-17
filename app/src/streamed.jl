@@ -266,8 +266,8 @@ end
 """
     NonzeroMask(img) <: AbstractMatrix{Bool}
 
-`img .!= 0`, a window at a time: the gaps the reference's `wallis_fill` detects as zero
-(`np.isclose(image, 0)`), as the validity mask `AutoRIFT.WallisGapfill` reads them from.
+`img .!= 0`, a window at a time: the pixels the reference's `wallis_fill` leaves at zero
+(`np.isclose(image, 0)`), as a validity mask.
 """
 struct NonzeroMask{A<:AbstractMatrix} <: AbstractMatrix{Bool}
     parent::A
