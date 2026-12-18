@@ -1,7 +1,7 @@
 # The correlator's per-sensor settings: the displacement filter and the image filter.
 
 using AutoriftItsLiveProduction: dispfilt, DISPFILT_STRICT, DISPFILT_OPTICAL, SPARSE_DISPFILT, correlator_filter, Job,
-                                 SceneSource, WALLIS_HIGHPASS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
+                                 SceneSource, WALLIS, WALLIS_HIGHPASS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
 using AutoriftItsLiveProduction.AutoRIFT: GardnerFilter
 import AutoriftItsLiveProduction
 
@@ -65,9 +65,11 @@ end
         @test read_filtered == (f in (NO_FILTER, HIGHPASS_FILLED))
         @test f !== HIGHPASS
     end
-    # Radar is high-passed.
+    # Sentinel-1 is Wallis-filtered at width 21; NISAR is high-passed.
     s1 = "S1A_IW_SLC__1SDV_20200102T024533_20200102T024600_030614_0381E1_6A72"
-    @test correlator_filter(job("S1-SLC", s1, s1)) === HIGHPASS
+    @test correlator_filter(job("S1-SLC", s1, s1)) === WALLIS
+    @test correlator_filter(job("S1-BURST", s1, s1)) === WALLIS
+    @test AutoriftItsLiveProduction.filter_width(job("S1-SLC", s1, s1)) == 21
     @test correlator_filter(job("L7", l8, "LE07_L1TP_061018_20120428_20200909_02_T1")) === HIGHPASS_FILLED
     @test correlator_filter(job("L5", "LT05_L1TP_060018_19851028_20200918_02_T1", l8)) === NO_FILTER
 end
