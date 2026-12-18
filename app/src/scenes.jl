@@ -63,26 +63,27 @@ end
 """
     CorrelatorFilter
 
-The filter the correlator applies to the cropped pair. Radar (Sentinel-1, NISAR) is high-passed
-(`HIGHPASS`). Every optical pair is filtered once with the locally normalized second-order high-pass, in the
-read or in the correlator, chosen over the pair's scenes, most stringent first. An `L[EO]07_` scene acquired on
-or after 2003-05-31, after the Scan Line Corrector failed, makes it `HIGHPASS_FILLED`: the pair's scenes are
-Wallis-filtered with their gaps filled as they are read ([`native_filter`](@ref)), and the correlator
-high-passes them, with the pixels reading zero invalid. An `LT0[45]_` scene makes it `NO_FILTER`, because those
-scenes reach the correlator already filtered as they are read; anything else is `WALLIS_HIGHPASS`
+The filter the correlator applies to the cropped pair. Sentinel-1 is Wallis-filtered (`WALLIS`, width 21) and
+NISAR high-passed (`HIGHPASS`). Every optical pair is filtered once with the locally normalized second-order
+high-pass, in the read or in the correlator, chosen over the pair's scenes, most stringent first. An `L[EO]07_`
+scene acquired on or after 2003-05-31, after the Scan Line Corrector failed, makes it `HIGHPASS_FILLED`: the
+pair's scenes are Wallis-filtered with their gaps filled as they are read ([`native_filter`](@ref)), and the
+correlator high-passes them, with the pixels reading zero invalid. An `LT0[45]_` scene makes it `NO_FILTER`,
+because those scenes reach the correlator already filtered as they are read; anything else is `WALLIS_HIGHPASS`
 (`AutoRIFT.WallisHighpass`). The width is 5 for every optical sensor. `FILTERS.md` gives the measurements the
 filter was chosen from.
 """
-@enum CorrelatorFilter HIGHPASS WALLIS_HIGHPASS HIGHPASS_FILLED NO_FILTER
+@enum CorrelatorFilter HIGHPASS WALLIS WALLIS_HIGHPASS HIGHPASS_FILLED NO_FILTER
 
 const FILTER_WIDTH = 5
 
-# The high-pass width: 21 for Sentinel-1, 5 for every other sensor (`testautoRIFT.py:526-528`).
+# The filter width: 21 for Sentinel-1 (`testautoRIFT.py:526-528`), 5 for every other sensor.
 filter_width(c::Job) = startswith(c.platform, "S1") ? 21 : FILTER_WIDTH
 const WALLIS_STD_CUTOFF = 0.25
 
 function correlator_filter(c::Job)
-    (startswith(c.platform, "S1") || startswith(c.platform, "NISAR")) && return HIGHPASS
+    startswith(c.platform, "S1") && return WALLIS
+    startswith(c.platform, "NISAR") && return HIGHPASS
     methods = (_scene_method(c.reference.name), _scene_method(c.secondary.name))
     :wallis_fill in methods && return HIGHPASS_FILLED
     :native in methods && return NO_FILTER
