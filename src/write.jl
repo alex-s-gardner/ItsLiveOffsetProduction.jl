@@ -603,6 +603,19 @@ function _defvar_scalar!(f::NcFile, name::String, fillvalue::T, attrs::Dict{Stri
     return v
 end
 
+# The fill value every attribute-only variable (`mapping`, `img_pair_info`) holds.
+const ATTRIBUTE_VAR_FILL = Int8(-127)
+
+# An attribute-only variable, with its one fill value written, as the reference's hold: a variable with no value
+# written has no storage (and along the unlimited `time`, a length of 0), and readers that build virtual datasets
+# from chunk references (`virtualizarr`) drop such a variable with its attributes.
+function _defvar_attributes!(f::NcFile, name::String, attrs::Dict{String,AttrValue},
+                             dims::Tuple{Vararg{String}} = ())
+    v = _defvar_scalar!(f, name, ATTRIBUTE_VAR_FILL, attrs, dims)
+    put_var!(v, [ATTRIBUTE_VAR_FILL]; start = map(_ -> 0, dims), count = map(_ -> 1, dims))
+    return v
+end
+
 function _defvar_coord!(f::NcFile, name::String, data::AbstractVector{Float64}, standard_name::String,
                         description::String; fillvalue::Union{Float64,Nothing} = nothing)
     v = def_var!(f, name, Float64, (name,); fillvalue)
@@ -1052,15 +1065,15 @@ function _write_file!(path::AbstractString, input::ItsLiveInput, is_radar::Bool,
             _setattr!(t, "microseconds_added_description", "6-digit numeric hash of the filename.")
         end
 
-        _defvar_scalar!(ds, "mapping", Int8(-127), mapping_dict)
+        _defvar_attributes!(ds, "mapping", mapping_dict)
         # `crop.py` resets `img_pair_info` to its fill value *before* `expand_dims(dim='time', ...)`,
         # and resets `mapping` *after` — so `img_pair_info` ends up dimensioned `(time)` and `mapping`
         # stays scalar, an accident of operation order rather than a schema decision. Confirmed
         # against a real product's `ncdump -h`; matched here rather than corrected, per this
         # package's rule of reproducing the reference exactly.
-        img = _defvar_scalar!(ds, "img_pair_info", Int8(-127),
-                               Dict{String,AttrValue}("standard_name" => "image_pair_information"),
-                               cropped ? ("time",) : ())
+        img = _defvar_attributes!(ds, "img_pair_info",
+                                  Dict{String,AttrValue}("standard_name" => "image_pair_information"),
+                                  cropped ? ("time",) : ())
         for (k, val) in img_pair_info_dict
             put_attvalue!(img, k, val)
         end

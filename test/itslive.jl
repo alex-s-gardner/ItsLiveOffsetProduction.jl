@@ -291,6 +291,7 @@ end
                                      for name in ("vx", "vy", "vr", "va"))
                 d["img_pair_info"] = (attrib = Dict(ds["img_pair_info"].attrib), data = nothing)
                 d["chunks"] = Dict(n => chunking(ds[n].var) for n in ("time", "img_pair_info"))
+                d["stored"] = Dict(n => (size(ds[n]), ds[n].var[:]) for n in ("img_pair_info", "mapping"))
                 d["references"] = ds.attrib["references"]
                 d
             end
@@ -312,6 +313,9 @@ end
     # Every product records whether a tide or a geometric correction was removed: 0 unless the producer says so.
     # One chunk per time step along the unlimited `time`.
     @test s1["chunks"] == Dict("time" => (:chunked, (1,)), "img_pair_info" => (:chunked, (1,)))
+    # Each holds its one fill value, so a variable with only attributes still has storage and a length along `time`.
+    @test s1["stored"]["img_pair_info"] == ((1,), Int8[-127])
+    @test s1["stored"]["mapping"] == ((), Int8[-127])
     @test occursin("AutoRIFT.jl: https://doi.org/10.5281/zenodo.24147369", s1["references"])
     @test occursin("ItsLiveOffsetProduction.jl: https://doi.org/10.5281/zenodo.24148598", s1["references"])
     @test !occursin("HyP3 autoRIFT plugin", s1["references"])
