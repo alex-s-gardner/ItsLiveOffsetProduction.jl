@@ -57,6 +57,9 @@ options:
                        of the zips
   --frame-id ID        S1, S1BURST: the OPERA frame the pair lies in, recorded as the product's
                        frame_img1/frame_img2 and its STAC item's scene_1_frame/scene_2_frame
+  --surge-dt-max DAYS, --surge-search-range M_PER_DAY
+                       given together: a pair DAYS apart or closer is searched at least M_PER_DAY
+                       (at most 54.8) on each axis wherever the parameter files search; off by default
   --bucket NAME        upload the product, its browse image (<product>.png), its thumbnail
                        (<product>_thumb.png) and its catalog records (<product>.stac.json,
                        <product>.nc.premet, <product>.nc.spatial) to this S3 bucket, with the AWS
@@ -103,6 +106,7 @@ struct Arguments
     heap_hint_gib::Float64
     subset::String
     frame_id::String
+    surge::SurgeSearch
     bucket::String
     bucket_prefix::String
     publish_bucket::String
@@ -136,6 +140,8 @@ function parse_args(args::Vector{String})
     tide_model = ""
     subset = ""
     frame_id = ""
+    surge_dt_max = 0.0
+    surge_search_range = 0.0
     bucket = ""
     bucket_prefix = ""
     publish_bucket = ""
@@ -153,7 +159,8 @@ function parse_args(args::Vector{String})
             end
             isempty(list) && throw(ArgumentError(a * " needs at least one scene"))
         elseif a in ("--scratch", "--cache-io", "--filter-tile", "--heap-hint-gib", "--dem", "--orbit-dir", "--subset",
-                 "--frame-id", "--bucket", "--bucket-prefix", "--publish-bucket", "--tide-model")
+                 "--frame-id", "--bucket", "--bucket-prefix", "--publish-bucket", "--tide-model", "--surge-dt-max",
+                 "--surge-search-range")
             i < length(args) || throw(ArgumentError(a * " needs a value"))
             v = args[i + 1]
             # An unset value leaves the option's default, as if it were not given.
@@ -183,6 +190,10 @@ function parse_args(args::Vector{String})
             elseif a == "--cache-io"
                 v in ("pread", "mmap") || throw(ArgumentError("--cache-io is pread or mmap, got " * v))
                 cache_io = v == "pread" ? :pread : :mmap
+            elseif a in ("--surge-dt-max", "--surge-search-range")
+                x = tryparse(Float64, v)
+                (x === nothing || !isfinite(x) || x <= 0) && throw(ArgumentError(a * " needs a positive number, got " * v))
+                a == "--surge-dt-max" ? (surge_dt_max = x) : (surge_search_range = x)
             elseif a == "--filter-tile"
                 n = tryparse(Int, v)
                 (n === nothing || n < 1) && throw(ArgumentError("--filter-tile needs a positive integer, got " * v))
@@ -229,7 +240,7 @@ function parse_args(args::Vector{String})
     (isempty(bucket) && !isempty(bucket_prefix)) && throw(ArgumentError("--bucket-prefix needs --bucket"))
     return Arguments(sensor, reference, secondary, output,
                      RunOptions(scratch, cache_io, filter_tile, verbose, dem, orbit_dir, tide, tide_model), hint, subset, frame_id,
-                     bucket, bucket_prefix, publish_bucket)
+                     SurgeSearch(surge_dt_max, surge_search_range), bucket, bucket_prefix, publish_bucket)
 end
 
 # An exception's message without Base's printer, which a trimmed binary does not have for an arbitrary
@@ -281,7 +292,7 @@ function julia_main(args::Vector{String} = ARGS)::Cint
         AutoRIFT.WORKSPACE_POOL_BYTES[] = WORKSPACE_POOL_BYTES
         with_earthdata_netrc() do
             sensor = isempty(a.sensor) ? infer_sensor(a.reference; a.subset) : a.sensor
-            job = Job(sensor, a.reference, a.secondary; a.subset, a.frame_id)
+            job = Job(sensor, a.reference, a.secondary; a.subset, a.frame_id, a.surge)
             path = run_job(job, a.output; options = a.options)
             say("wrote " * path)
             for uri in deliver(path, job.platform; a.bucket, a.bucket_prefix, a.publish_bucket)

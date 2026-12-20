@@ -81,45 +81,47 @@ function _setup(c::Job, early::SceneSource, late::SceneSource, efp::Footprint, l
     region = parameter_region(lon, lat)
     grid = parameter_grid(region)
     nd = dem_nodata(region)
-    window, inputs, g = geogrid(grid, pair, region, nd, region.epsg, target)
+    window, inputs, g = geogrid(grid, pair, region, nd, region.epsg, target, c.surge)
     return Setup(c, early, late, efp, lfp, warp, pair, target, region, grid, window, inputs, g, eg, lg)
 end
 
 # The window the transform's footprint bounds give, widened to whole DispGrid blocks so the correlator's
-# coarser lattices fall on the same map blocks in every product, the parameters over it, and the geogrid
-# there — the only place the transform's type is known. The blocked geogrid is bit-identical to the serial
-# one at any block size and task count; each output point depends only on its own inputs.
-function geogrid(grid::Grid, pair::Pair_, region::Region, nd::Float64, tf::TransformPair)
+# coarser lattices fall on the same map blocks in every product, the parameters over it with `surge` applied
+# (`surge_search!`), and the geogrid there — the only place the transform's type is known. The blocked geogrid
+# is bit-identical to the serial one at any block size and task count; each output point depends only on its
+# own inputs.
+function geogrid(grid::Grid, pair::Pair_, region::Region, nd::Float64, tf::TransformPair, surge::SurgeSearch)
     window = nested_window(grid, footprint_bounds(tf, pair.coordinate))
-    inputs = geometry_inputs(region, window)
-    g = pairgeometry_blocked(grid, pair, InMemoryInputs(inputs, window); transform = () -> tf, window,
+    inputs = surge_search!(geometry_inputs(region, window), surge, pair.dt)
+    g = pairgeometry_blocked(grid, pair, InMemoryInputs(inputs, window); transform = () -> tf, window, params = GEOMETRY_PARAMS,
                              nodata = nodata_from(nd))
     return (window, inputs, g)
 end
 
-function geogrid(grid::Grid, pair::Pair_, region::Region, nd::Float64, g::FGP.NativeCRS, s::FGP.NativeCRS)
+function geogrid(grid::Grid, pair::Pair_, region::Region, nd::Float64, g::FGP.NativeCRS, s::FGP.NativeCRS,
+                 surge::SurgeSearch)
     # The inverse from `inv`: the element type and math kernel are the operator's type parameters, so
     # rebuilding from the codes would revert both.
     f = FGP.Transformation(g, s)
-    return geogrid(grid, pair, region, nd, TransformPair(f, inv(f)))
+    return geogrid(grid, pair, region, nd, TransformPair(f, inv(f)), surge)
 end
 
 """
-    geogrid(grid, pair, region, nd, grid_epsg, scene_epsg)
+    geogrid(grid, pair, region, nd, grid_epsg, scene_epsg, surge)
 
 The geogrid with the grid-to-scene transform FastGeoProjections implements for the pair of CRSs — one
 concrete transform type per branch. Equal codes are the identity, which is what makes a scene already in
 its parameter region's projection bitwise on every band.
 """
-function geogrid(grid::Grid, pair::Pair_, region::Region, nd::Float64, gcode::Int, scode::Int)
-    gcode == scode && return geogrid(grid, pair, region, nd, transform_pair(IdentityTransform()))
+function geogrid(grid::Grid, pair::Pair_, region::Region, nd::Float64, gcode::Int, scode::Int, surge::SurgeSearch)
+    gcode == scode && return geogrid(grid, pair, region, nd, transform_pair(IdentityTransform()), surge)
     g, s = FGP.native_crs(gcode), FGP.native_crs(scode)
     if g isa FGP.UTMCRS
-        s isa FGP.UTMCRS && return geogrid(grid, pair, region, nd, g, s)
-        s isa FGP.PolarStereographicCRS && return geogrid(grid, pair, region, nd, g, s)
+        s isa FGP.UTMCRS && return geogrid(grid, pair, region, nd, g, s, surge)
+        s isa FGP.PolarStereographicCRS && return geogrid(grid, pair, region, nd, g, s, surge)
     elseif g isa FGP.PolarStereographicCRS
-        s isa FGP.UTMCRS && return geogrid(grid, pair, region, nd, g, s)
-        s isa FGP.PolarStereographicCRS && return geogrid(grid, pair, region, nd, g, s)
+        s isa FGP.UTMCRS && return geogrid(grid, pair, region, nd, g, s, surge)
+        s isa FGP.PolarStereographicCRS && return geogrid(grid, pair, region, nd, g, s, surge)
     end
     throw(ArgumentError("no optical transform from the grid's EPSG:" * string(gcode) * " to the scene's EPSG:" *
                         string(scode)))

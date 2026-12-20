@@ -159,6 +159,13 @@ $X NL2 $U/NISAR_L2_GSLC_BETA_V1/$a/$a.h5 $U/NISAR_L2_GSLC_BETA_V1/$b/$b.h5 nl2.n
 Options: `--scratch DIR`, `--cache-io pread|mmap`, `--filter-tile N`, `--heap-hint-gib N` (default 12),
 `--orbit-dir DIR` (S1), `--dem PATH` (S1, NL1), `--quiet`. `--help` lists them in full.
 
+**Surge search.** `--surge-dt-max DAYS` and `--surge-search-range M_PER_DAY`, given together, search a pair
+`DAYS` apart or closer at least `M_PER_DAY` (at most 54.8, the widest search the geogrid gives a cell) on each axis wherever the parameter files search. Both
+are off by default. On 100 random dt ≤ 16 d pairs per sensor, a 30 m/day range raised the total compute by 8%
+(L4/5), 26% (L7), 59% (L8/9), 54% (S2) and 47% (S1), and kept ×0.84 (L7) to ×0.99 (S2, S1) of the default's
+cells: a wider window makes small chips fail the displacement filter more often, so cells move to larger chips
+or drop out.
+
 **Output and exit codes.** Each stage's time goes to stderr (`download`, `geometry`, `imagery`, `correlate`,
 `package`), then `wrote <path>`. Exit `0` is success, `1` a failed run (the reason follows `error:` on
 stderr), `2` a usage error.
