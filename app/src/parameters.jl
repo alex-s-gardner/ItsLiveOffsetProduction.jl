@@ -150,3 +150,28 @@ function geometry_inputs(r::Region, window::GridWindow)
                           sry = b[7], csminx = b[8], csminy = b[9], csmaxx = b[10], csmaxy = b[11],
                           ssm = b[12])
 end
+
+"""
+    surge_search!(inputs, surge, dt) -> inputs
+
+Raise `inputs`' search ranges to `surge.search_range` m/day on each axis wherever the parameter files search,
+when the pair, `dt` seconds apart, is within `surge.dt_max` days ([`SurgeSearch`](@ref)); otherwise leave them.
+
+The rasters hold m/yr before the geogrid's short-interval inflation, so each is raised to the target divided by
+the pair's inflation under [`GEOMETRY_PARAMS`](@ref), the parameters the geogrid runs with: the geogrid then
+searches each cell at the larger of its inflated range and the target, which is at most its clamp. Whether a
+cell is searched is the x range's, as in the geogrid: a cell whose x range is 0 is not searched and is left so.
+The rasters' nodata value, 32767, is above every target and is left as it is.
+"""
+function surge_search!(inputs::GeometryInputs, surge::SurgeSearch, dt::Float64)
+    (surge.search_range > 0 && dt <= surge.dt_max * 86400.0) || return inputs
+    scale = ImagePairGeometry.searchrange_scale(GEOMETRY_PARAMS.scaling, dt)
+    floor = surge.search_range * DAYS_PER_YEAR / scale
+    srx, sry = inputs.srx, inputs.sry
+    for k in eachindex(srx, sry)
+        srx[k] > 0 || continue
+        srx[k] = max(srx[k], floor)
+        sry[k] = max(sry[k], floor)
+    end
+    return inputs
+end

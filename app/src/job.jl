@@ -66,10 +66,51 @@ struct SceneSource
 end
 
 """
+    GEOMETRY_PARAMS
+
+The geogrid's parameters, `ImagePairGeometry`'s defaults (`GeometryParams()`), for every pair. Named so
+[`surge_search!`](@ref) inverts the same search-range inflation the geogrid applies.
+"""
+const GEOMETRY_PARAMS = ImagePairGeometry.GeometryParams()
+
+# The geogrid's year, `ImagePairGeometry.SECONDS_PER_YEAR_TERMS`'s days.
+const DAYS_PER_YEAR = ImagePairGeometry.SECONDS_PER_YEAR_TERMS[1]
+
+"""
+    SurgeSearch(dt_max, search_range)
+
+A wider search for pairs short enough to catch a surge: a pair `dt_max` days apart or closer is searched at
+least `search_range` m/day on each axis in every cell the parameter files search ([`surge_search!`](@ref)).
+`SurgeSearch()`, both zero, searches every pair as the parameter files give. `search_range` is at most the
+geogrid's search-range clamp, [`GEOMETRY_PARAMS`](@ref)'s `scaling.upper` (20000 m/yr, 54.8 m/day), the widest
+search a cell can be given.
+"""
+struct SurgeSearch
+    dt_max::Float64
+    search_range::Float64
+    function SurgeSearch(dt_max, search_range)
+        s = new(dt_max, search_range)
+        (s.dt_max >= 0 && s.search_range >= 0) || throw(ArgumentError(
+            "--surge-dt-max and --surge-search-range are nonnegative, got " * string(s.dt_max) * " and " *
+            string(s.search_range)))
+        (s.dt_max > 0) == (s.search_range > 0) || throw(ArgumentError(
+            "--surge-dt-max and --surge-search-range are given together, but only one of them is"))
+        upper = GEOMETRY_PARAMS.scaling.upper / DAYS_PER_YEAR
+        s.search_range <= upper || throw(ArgumentError(
+            "--surge-search-range is at most " * string(round(upper; digits = 1)) * " m/day, the widest search the " *
+            "geogrid gives a cell, got " * string(s.search_range)))
+        return s
+    end
+end
+
+SurgeSearch() = SurgeSearch(0.0, 0.0)
+
+"""
     Job
 
-One pair to process: the sensor and its platform, the two scenes, the product name for messages, and the
-OPERA frame ID a Sentinel-1 product records as `frame_img1`/`frame_img2` (empty for none).
+One pair to process: the sensor and its platform, the two scenes, the product name for messages, the
+OPERA frame ID a Sentinel-1 product records as `frame_img1`/`frame_img2` (empty for none), and the
+[`SurgeSearch`](@ref) it is searched with.
 """
 struct Job
     sensor::String
@@ -78,9 +119,11 @@ struct Job
     secondary::SceneSource
     product::String
     frame_id::String
+    surge::SurgeSearch
 end
 
-function Job(sensor::String, reference::String, secondary::String; subset::String = "", frame_id::String = "")
+function Job(sensor::String, reference::String, secondary::String; subset::String = "", frame_id::String = "",
+             surge::SurgeSearch = SurgeSearch())
     spec = sensor_spec(sensor)
     !isempty(frame_id) && !startswith(spec.platform, "S1") && throw(ArgumentError(
         "--frame-id names a Sentinel-1 pair's OPERA frame; sensor " * sensor * " takes none"))
@@ -103,7 +146,7 @@ function Job(sensor::String, reference::String, secondary::String; subset::Strin
     occursin(spec.secondary, sec.name) || throw(ArgumentError(
         "the secondary input \"" * given[2] * "\" is scene " * sec.name * ", which cannot pair with a " *
         sensor * " scene"))
-    return Job(sensor, spec.platform, ref, sec, ref.name * "_X_" * sec.name, frame_id)
+    return Job(sensor, spec.platform, ref, sec, ref.name * "_X_" * sec.name, frame_id, surge)
 end
 
 """

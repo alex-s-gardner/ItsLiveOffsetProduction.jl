@@ -1,12 +1,12 @@
 # The correlator's per-sensor settings: the displacement filter and the image filter.
 
 using AutoriftItsLiveProduction: dispfilt, DISPFILT_STRICT, DISPFILT_OPTICAL, SPARSE_DISPFILT, correlator_filter, Job,
-                                 SceneSource, WALLIS, WALLIS_HIGHPASS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
+                                 SceneSource, SurgeSearch, WALLIS, WALLIS_HIGHPASS, HIGHPASS, HIGHPASS_FILLED, NO_FILTER
 using AutoriftItsLiveProduction.AutoRIFT: GardnerFilter
 import AutoriftItsLiveProduction
 
 job(platform, ref, sec) = Job(platform, platform, SceneSource(ref, ref, "", "", ""),
-                              SceneSource(sec, sec, "", "", ""), ref * "_X_" * sec, "")
+                              SceneSource(sec, sec, "", "", ""), ref * "_X_" * sec, "", SurgeSearch())
 
 @testset "each sensor's displacement filter" begin
     for p in ("S2", "S1-SLC", "S1-BURST")

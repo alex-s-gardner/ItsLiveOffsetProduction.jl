@@ -100,8 +100,8 @@ function _radar_setup(c::Job, early::SceneSource, late::SceneSource, re::R, rl::
     tf = TransformPair(f, inv(f))
     # Whole DispGrid blocks, as for an optical pair (`geogrid`).
     window = nested_window(grid, footprint_bounds(tf, pair.coordinate))
-    inputs = geometry_inputs(region, window)
-    geom = pairgeometry_blocked(grid, pair, InMemoryInputs(inputs, window); transform = () -> tf, window,
+    inputs = surge_search!(geometry_inputs(region, window), c.surge, pair.dt)
+    geom = pairgeometry_blocked(grid, pair, InMemoryInputs(inputs, window); transform = () -> tf, window, params = GEOMETRY_PARAMS,
                                 nodata = nodata_from(nd === nothing ? 0.0 : nd))
     return RadarSetup(c, early, late, re, rl, polarization, pair, region, grid, window, inputs, geom, pending)
 end
